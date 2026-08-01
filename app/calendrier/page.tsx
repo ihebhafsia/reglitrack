@@ -1,0 +1,29 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Sidebar } from "@/components/Sidebar";
+
+type Item = {id:string;internalId:string;designation:string;family:string;building:string;controlType:string;nextDueDate:string;status:string};
+const statusLabel:Record<string,string>={green:"Plus de 90 jours",yellow:"31 à 90 jours",orange:"1 à 30 jours",red:"Échéance dépassée",gray:"Non applicable",missing:"À compléter"};
+const toMonth=(value:Date)=>`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,"0")}`;
+const shiftMonth=(month:string,amount:number)=>{const [year,value]=month.split("-").map(Number),date=new Date(year,value-1+amount,1);return toMonth(date);};
+const dateKey=(value:string)=>value.slice(0,10);
+
+export default function CalendarPage(){
+  const [items,setItems]=useState<Item[]>([]),[error,setError]=useState("");
+  const initialStatus=typeof window==="undefined"?"all":new URLSearchParams(window.location.search).get("status")||"all";
+  const [month,setMonth]=useState(toMonth(new Date())),[building,setBuilding]=useState("all"),[family,setFamily]=useState("all"),[status,setStatus]=useState(initialStatus);
+  useEffect(()=>{fetch("/api/calendar").then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error);setItems(data);}).catch(reason=>setError(reason.message||"Chargement impossible."));},[]);
+  const buildings=useMemo(()=>[...new Set(items.map(item=>item.building).filter(Boolean))].sort(),[items]);
+  const families=useMemo(()=>[...new Set(items.map(item=>item.family).filter(Boolean))].sort(),[items]);
+  const filtered=useMemo(()=>items.filter(item=>item.nextDueDate.slice(0,7)===month&&(building==="all"||item.building===building)&&(family==="all"||item.family===family)&&(status==="all"||item.status===status)).sort((a,b)=>a.nextDueDate.localeCompare(b.nextDueDate)),[items,month,building,family,status]);
+  const monthLabel=new Date(`${month}-01T12:00:00`).toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
+  const days=useMemo(()=>{const [year,monthNumber]=month.split("-").map(Number),first=new Date(year,monthNumber-1,1),startOffset=(first.getDay()+6)%7,numberOfDays=new Date(year,monthNumber,0).getDate();return Array.from({length:42},(_,index)=>{const day=index-startOffset+1;return day>=1&&day<=numberOfDays?new Date(year,monthNumber-1,day):null;});},[month]);
+  const today=dateKey(new Date().toISOString());
+  const byDay=useMemo(()=>new Map(days.filter((day):day is Date=>Boolean(day)).map(day=>{const key=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,"0")}-${String(day.getDate()).padStart(2,"0")}`;return [key,filtered.filter(item=>dateKey(item.nextDueDate)===key)];})),[days,filtered]);
+  const exportCsv=()=>{const header=["Échéance","Identifiant","Désignation","Contrôle","Famille","Bâtiment","Statut"],rows=filtered.map(item=>[new Date(item.nextDueDate).toLocaleDateString("fr-FR"),item.internalId,item.designation,item.controlType,item.family,item.building,statusLabel[item.status]]),csv=[header,...rows].map(row=>row.map(value=>`"${String(value).replaceAll('"','""')}"`).join(";")).join("\n"),url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"})),link=document.createElement("a");link.href=url;link.download=`reglitrack-echeances-${month}.csv`;link.click();URL.revokeObjectURL(url);};
+  return <div className="shell"><Sidebar active="/calendrier"/><main className="main"><h1>Calendrier des échéances</h1><p className="intro">Planifiez les contrôles à venir dans une vue mensuelle.</p>
+    <section className="panel calendarFilters"><div className="toolbar"><label>Bâtiment <select value={building} onChange={event=>setBuilding(event.target.value)}><option value="all">Tous</option>{buildings.map(value=><option key={value}>{value}</option>)}</select></label><label>Famille <select value={family} onChange={event=>setFamily(event.target.value)}><option value="all">Toutes</option>{families.map(value=><option key={value}>{value}</option>)}</select></label><label>Statut <select value={status} onChange={event=>setStatus(event.target.value)}><option value="all">Tous</option>{Object.entries(statusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button className="btn" onClick={exportCsv} disabled={!filtered.length}>Exporter CSV</button></div></section>
+    {error?<section className="panel">{error}</section>:<section className="panel calendarPanel"><div className="calendarHeader"><button className="calendarNav" aria-label="Mois précédent" onClick={()=>setMonth(shiftMonth(month,-1))}>‹</button><div><h2>{monthLabel}</h2><span>{filtered.length} échéance(s)</span></div><div className="calendarHeaderActions"><button className="btn secondary" onClick={()=>setMonth(toMonth(new Date()))}>Aujourd’hui</button><button className="calendarNav" aria-label="Mois suivant" onClick={()=>setMonth(shiftMonth(month,1))}>›</button></div></div><div className="calendarWeekdays">{["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(day=><span key={day}>{day}</span>)}</div><div className="calendarGrid">{days.map((day,index)=>{if(!day)return <div className="calendarDay mutedDay" key={index}/>;const key=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,"0")}-${String(day.getDate()).padStart(2,"0")}`,events=byDay.get(key)||[];return <div className={`calendarDay ${key===today?"today":""}`} key={key}><span className="dayNumber">{day.getDate()}</span><div className="calendarEvents">{events.map(item=><div title={`${item.internalId} — ${item.designation} : ${item.controlType}`} className={`calendarEvent ${item.status}`} key={item.id}><strong>{item.internalId}</strong><span>{item.designation}</span></div>)}</div></div>;})}</div><div className="calendarLegend">{Object.entries(statusLabel).slice(0,4).map(([key,label])=><span key={key}><i className={key}/>{label}</span>)}</div></section>}
+  </main></div>;
+}

@@ -1,0 +1,1 @@
+.controlsForm{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))!important}.controlsForm>*{min-width:0}.controlsForm input,.controlsForm select{width:100%;min-width:0}.controlsForm button{min-height:44px}
