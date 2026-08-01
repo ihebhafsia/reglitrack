@@ -8,3 +8,7 @@ storage/
 tsconfig.tsbuildinfo
 *.xlsx
 *.xls
+
+.vercel
+.env*
+!.env.example

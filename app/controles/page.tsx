@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { upload } from "@vercel/blob/client";
 import { Sidebar } from "@/components/Sidebar";
 import styles from "./controls.module.css";
 
@@ -18,7 +19,7 @@ export default function Controles() {
     event.preventDefault(); setSaving(true); setMessage("");
     try {
       let reportUrl=form.reportUrl;
-      if(file){const body=new FormData();body.append("file",file);const uploadResponse=await fetch("/api/reports/upload",{method:"POST",body});const upload=await json(uploadResponse);if(!uploadResponse.ok){setMessage(upload.error||"Archivage du rapport impossible.");return;}reportUrl=upload.url;}
+      if(file){if(file.size>15*1024*1024){setMessage("Le fichier ne doit pas dépasser 15 Mo.");return;}const blob=await upload(`reports/${file.name}`,file,{access:"private",handleUploadUrl:"/api/blob/upload",multipart:true,contentType:file.type});reportUrl=`/api/files/${blob.pathname.split("/").map(encodeURIComponent).join("/")}`;}
       const response=await fetch("/api/controls",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,reportUrl})});const data=await json(response);
       setMessage(response.ok?`Contrôle enregistré. Prochaine échéance : ${data.nextDueDate?new Date(data.nextDueDate).toLocaleDateString("fr-FR"):"à définir"}`:data.error||"Enregistrement impossible.");
       if(response.ok){setFile(null);setForm({...form,reportNumber:"",reportUrl:"",observations:""});void load();}
